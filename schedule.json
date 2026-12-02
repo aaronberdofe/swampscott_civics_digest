@@ -7,7 +7,7 @@
   "refreshRosterFirst": true,
   "sendEmailAfterRun": true,
   "lastScheduledDate": "2026-12-02",
-  "lastRunAt": "2026-12-02T21:29:23.180Z",
+  "lastRunAt": "2026-12-02T21:33:24.263Z",
   "lastRunStatus": "done",
-  "lastRunMessage": "Generated digests/2026-12-02.md, updated /rss.xml (email skipped/warning)."
+  "lastRunMessage": "Generated digests/2026-11-27.md, updated /rss.xml (email skipped/warning)."
 }
