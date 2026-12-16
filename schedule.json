@@ -6,8 +6,8 @@
   "timezone": "America/New_York",
   "refreshRosterFirst": true,
   "sendEmailAfterRun": true,
-  "lastScheduledDate": "2026-12-02",
-  "lastRunAt": "2026-12-02T21:33:24.263Z",
+  "lastScheduledDate": "2026-12-16",
+  "lastRunAt": "2026-12-16T23:12:43.457Z",
   "lastRunStatus": "done",
-  "lastRunMessage": "Generated digests/2026-11-27.md, updated /rss.xml (email skipped/warning)."
+  "lastRunMessage": "Generated digests/2026-12-11.md, updated /rss.xml (email skipped/warning)."
 }
