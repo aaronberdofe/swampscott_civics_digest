@@ -1,6 +1,8 @@
 import "dotenv/config";
 import fs from "node:fs";
-import { backfillHistory } from "../server/digest.ts";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { backfillHistory, DIGEST_DIR } from "../server/digest.ts";
 import {
   executeWeeklyPipeline,
   getZonedNow,
@@ -15,6 +17,12 @@ function setGithubOutput(key: string, value: string): void {
   fs.appendFileSync(outPath, `${key}=${value}\n`, "utf-8");
 }
 
+function appendStepSummary(markdown: string): void {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) return;
+  fs.appendFileSync(summaryPath, `${markdown.trimEnd()}\n`, "utf-8");
+}
+
 function getArgValue(args: string[], prefix: string): string | undefined {
   const exact = args.find((a) => a.startsWith(`${prefix}=`));
   if (exact) return exact.slice(prefix.length + 1).trim() || undefined;
@@ -23,6 +31,58 @@ function getArgValue(args: string[], prefix: string): string | undefined {
     return args[idx + 1].trim() || undefined;
   }
   return undefined;
+}
+
+function previousIsoDate(isoDate: string): string {
+  const d = new Date(`${isoDate}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+export function evaluateFridayScheduleGate(params: {
+  etNow: { isoDate: string; weekday: number; hour: number; minute: number; tzShort: string };
+  schedule: { dayOfWeek: number; hour: number; minute: number; lastScheduledDate: string | null };
+  digestExistsForDate: (isoDate: string) => boolean;
+}): { shouldRun: boolean; targetDate?: string; reason?: string } {
+  const { etNow, schedule, digestExistsForDate } = params;
+  const hh = String(etNow.hour).padStart(2, "0");
+  const mm = String(etNow.minute).padStart(2, "0");
+  const targetHh = String(schedule.hour).padStart(2, "0");
+  const targetMm = String(schedule.minute).padStart(2, "0");
+  const spilloverWeekday = (schedule.dayOfWeek + 1) % 7;
+
+  let scheduledFridayDate: string;
+  if (etNow.weekday === schedule.dayOfWeek) {
+    if (
+      etNow.hour < schedule.hour ||
+      (etNow.hour === schedule.hour && etNow.minute < schedule.minute)
+    ) {
+      return {
+        shouldRun: false,
+        reason: `Skipping scheduled run: current ET time is ${hh}:${mm} ${etNow.tzShort} (waiting until ${targetHh}:${targetMm} ET).`,
+      };
+    }
+    scheduledFridayDate = etNow.isoDate;
+  } else if (etNow.weekday === spilloverWeekday) {
+    // Handle extreme GitHub Actions cron delays (>18h) pushing Friday's job past midnight ET
+    scheduledFridayDate = previousIsoDate(etNow.isoDate);
+  } else {
+    return {
+      shouldRun: false,
+      reason: `Skipping scheduled run: ET day is ${etNow.isoDate} (weekday=${etNow.weekday}), not Friday. To run manually on another day, use Actions -> Run workflow.`,
+    };
+  }
+
+  if (
+    schedule.lastScheduledDate === scheduledFridayDate ||
+    digestExistsForDate(scheduledFridayDate)
+  ) {
+    return {
+      shouldRun: false,
+      reason: `Skipping scheduled run: already completed for ${scheduledFridayDate}.`,
+    };
+  }
+  return { shouldRun: true, targetDate: scheduledFridayDate };
 }
 
 async function main() {
@@ -83,41 +143,31 @@ async function main() {
 
   const schedule = loadSchedule();
   const etNow = getZonedNow(schedule.timezone);
+  let scheduledDateTag = etNow.isoDate;
 
   if (checkFridayEt && !force) {
-    if (etNow.weekday !== schedule.dayOfWeek) {
-      console.log(
-        `Skipping scheduled run: ET day is ${etNow.isoDate} (weekday=${etNow.weekday}), not Friday.`
-      );
+    const gate = evaluateFridayScheduleGate({
+      etNow,
+      schedule,
+      digestExistsForDate: (isoDate) =>
+        fs.existsSync(path.join(DIGEST_DIR, `${isoDate}.md`)),
+    });
+    if (!gate.shouldRun) {
+      console.log(gate.reason);
+      appendStepSummary(`### Scheduled Digest Skipped\n- ${gate.reason}`);
       setGithubOutput("ran", "false");
       return;
     }
-    if (etNow.hour !== schedule.hour) {
-      console.log(
-        `Skipping scheduled run: current ET hour is ${String(etNow.hour).padStart(
-          2,
-          "0"
-        )}:${String(etNow.minute).padStart(2, "0")} ${etNow.tzShort} (waiting for ${String(
-          schedule.hour
-        ).padStart(2, "0")}:00 ET).`
-      );
-      setGithubOutput("ran", "false");
-      return;
-    }
-    if (schedule.lastScheduledDate === etNow.isoDate) {
-      console.log(
-        `Skipping scheduled run: already completed for ${etNow.isoDate}.`
-      );
-      setGithubOutput("ran", "false");
-      return;
+    if (gate.targetDate) {
+      scheduledDateTag = gate.targetDate;
     }
   }
 
-  const targetDate = dateOverride || etNow.isoDate;
+  const targetDate = dateOverride || scheduledDateTag;
   const result = await executeWeeklyPipeline({
     dateOverride: targetDate,
     baseUrl,
-    scheduledDateTag: etNow.isoDate,
+    scheduledDateTag,
     skipEmail,
     logs: liveLogs,
   });
@@ -128,11 +178,20 @@ async function main() {
   if (result.emailError) {
     console.warn(`Email notice: ${result.emailError}`);
   }
+  appendStepSummary(
+    `### Weekly Digest Published\n- File: \`${result.outFile}\`\n- RSS updated: \`${result.rssUpdated}\`\n- Email sent: \`${result.emailSent}\``
+  );
   setGithubOutput("ran", "true");
   setGithubOutput("out_file", result.outFile);
 }
 
-main().catch((err) => {
-  console.error("Weekly runner failed:", err);
-  process.exit(1);
-});
+const isEntrypoint =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
+  main().catch((err) => {
+    console.error("Weekly runner failed:", err);
+    process.exit(1);
+  });
+}
