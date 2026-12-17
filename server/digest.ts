@@ -123,12 +123,17 @@ Write Markdown with exactly these sections:
 
 ## Meetings this week
 For each meeting: board/committee, date, source(s), then 3-8 bullets on what was discussed and any
-decisions. Prefer minutes/agenda facts; use transcripts for discussion color; note brief continuity
+decisions. For any debates or decisions, list the arguments for and against where relevant.  Prefer 
+minutes/agenda facts; use transcripts for discussion color; note brief continuity
 from prior digests when relevant. Note when only an agenda (no minutes/transcript) was available.
 
 ## Connections to town planning documents
 Only where genuinely relevant, note how an item relates to the planning documents provided
 (name the document and section/goal if identifiable). Skip if nothing connects. Do not force links.
+
+## Context
+Only where genuinely relevant, note items that have carried over from previous meetings or discussions or that tie in to larger themes being discussed. 
+Also note if there are items from historical context that still have not been addressed even though they were intended to be followed up on.
 
 ## Coming up next week
 List upcoming meetings/events (date, body, notable agenda items) from the upcoming agendas and calendar entries.
