@@ -1,6 +1,6 @@
 # Swampscott Boards & Committees — Current Members
 
-_Scraped from swampscottma.gov, last updated 2026-12-25. Check the board's page for the official roster._
+_Scraped from swampscottma.gov, last updated 2027-01-01. Check the board's page for the official roster._
 
 
 ## Affordable Housing Trust
